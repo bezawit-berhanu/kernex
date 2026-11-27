@@ -88,6 +88,7 @@ public:
     [[nodiscard]] virtual PsiResourceMetrics read_psi_memory() const = 0;
     [[nodiscard]] virtual CpuMetrics read_cpu_metrics() const = 0;
     [[nodiscard]] virtual DiskIoMetrics read_disk_io_metrics() const = 0;
+    [[nodiscard]] virtual VmstatMetrics read_vmstat_metrics() const = 0;
     [[nodiscard]] virtual std::vector<ProcessMemoryInfo> read_process_memory(
         std::size_t max_processes) const = 0;
 };
