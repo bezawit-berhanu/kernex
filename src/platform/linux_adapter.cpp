@@ -225,6 +225,22 @@ core::DiskIoMetrics LinuxPlatformAdapter::read_disk_io_metrics() const {
     return parse_proc_diskstats(res.content, clock.monotonic_now_ns(), path);
 }
 
+core::VmstatMetrics LinuxPlatformAdapter::read_vmstat_metrics() const {
+    const core::SystemClock clock;
+    const std::string path = proc_root_ + "/vmstat";
+    const auto res = read_text_file(path);
+    if (res.status != ReadFileStatus::ok) {
+        core::VmstatMetrics v;
+        const auto code = map_read_status(res.status);
+        v.pswpin = core::MetricValue<std::uint64_t>::make_unavailable(code, path);
+        v.pswpout = core::MetricValue<std::uint64_t>::make_unavailable(code, path);
+        v.pgfault = core::MetricValue<std::uint64_t>::make_unavailable(code, path);
+        v.pgmajfault = core::MetricValue<std::uint64_t>::make_unavailable(code, path);
+        return v;
+    }
+    return parse_proc_vmstat(res.content, clock.monotonic_now_ns(), path);
+}
+
 std::vector<core::ProcessMemoryInfo> LinuxPlatformAdapter::read_process_memory(
     std::size_t max_processes) const {
     const core::SystemClock clock;
