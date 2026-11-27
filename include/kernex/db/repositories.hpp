@@ -30,6 +30,17 @@ struct MetricHistoryRow {
     bool valid{false};
 };
 
+struct PeerPlaceholder {
+    std::string peer_id;
+    std::string endpoint;
+    std::string protocol_version;
+    std::string trust_status;
+    std::uint64_t quota_bytes{0};
+    std::string last_health_check_at;
+    bool enabled{false};
+    std::string created_at;
+};
+
 class MetadataRepository {
 public:
     explicit MetadataRepository(Database& db, const core::IClock& clock)
@@ -37,6 +48,10 @@ public:
 
     [[nodiscard]] core::Result<void> save_config(const core::MonitoringConfig& cfg);
     [[nodiscard]] core::Result<std::optional<core::MonitoringConfig>> load_config();
+
+    [[nodiscard]] core::Result<void> upsert_peer_placeholder(const PeerPlaceholder& peer);
+    [[nodiscard]] core::Result<std::vector<PeerPlaceholder>> list_peers();
+    [[nodiscard]] core::Result<void> remove_peer(const std::string& peer_id);
 
     [[nodiscard]] core::Result<void> append_metric_sample(const MetricHistoryRow& row,
                                                           std::size_t max_retained_rows);
