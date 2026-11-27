@@ -21,6 +21,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ clang-format
 
+      - name: Run portable include and fixture checks
+        run: |
+          python3 scripts/check-includes.py
+          python3 scripts/check-fixtures.py
+
       - name: Configure (${{ matrix.preset }})
         run: cmake --preset ${{ matrix.preset }}
 
