@@ -20,6 +20,7 @@ public:
     [[nodiscard]] core::CpuMetrics read_cpu_metrics() const override;
     [[nodiscard]] core::DiskIoMetrics read_disk_io_metrics() const override;
     [[nodiscard]] core::VmstatMetrics read_vmstat_metrics() const override;
+    [[nodiscard]] core::LoadAvgMetrics read_loadavg_metrics() const override;
     [[nodiscard]] std::vector<core::ProcessMemoryInfo> read_process_memory(
         std::size_t max_processes) const override;
     [[nodiscard]] std::vector<core::MemoryTierInfo> discover_tiers() const override;

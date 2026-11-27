@@ -241,6 +241,19 @@ core::VmstatMetrics LinuxPlatformAdapter::read_vmstat_metrics() const {
     return parse_proc_vmstat(res.content, clock.monotonic_now_ns(), path);
 }
 
+core::LoadAvgMetrics LinuxPlatformAdapter::read_loadavg_metrics() const {
+    const core::SystemClock clock;
+    const std::string path = proc_root_ + "/loadavg";
+    const auto res = read_text_file(path);
+    if (res.status != ReadFileStatus::ok) {
+        core::LoadAvgMetrics la;
+        const auto code = map_read_status(res.status);
+        la.load_1m = core::MetricValue<double>::make_unavailable(code, path);
+        return la;
+    }
+    return parse_proc_loadavg(res.content, clock.monotonic_now_ns(), path);
+}
+
 std::vector<core::ProcessMemoryInfo> LinuxPlatformAdapter::read_process_memory(
     std::size_t max_processes) const {
     const core::SystemClock clock;
