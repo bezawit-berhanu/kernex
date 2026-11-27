@@ -52,6 +52,11 @@ struct RawCpuTimes {
     std::uint64_t monotonic_ns = 0,
     std::string_view source = "/proc/diskstats");
 
+[[nodiscard]] core::VmstatMetrics parse_proc_vmstat(
+    std::string_view content,
+    std::uint64_t monotonic_ns = 0,
+    std::string_view source = "/proc/vmstat");
+
 [[nodiscard]] core::ProcessMemoryInfo parse_proc_pid_status(
     std::int32_t pid,
     std::string_view content,
