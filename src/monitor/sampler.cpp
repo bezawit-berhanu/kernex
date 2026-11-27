@@ -29,6 +29,14 @@ core::TelemetrySnapshot MonitorSampler::sample_once(std::size_t max_processes) {
 
     snap.valid = snap.memory.total_bytes.valid() && snap.memory.available_bytes.valid();
 
+    ++stats_.total_samples;
+    stats_.last_sample_monotonic_ns = snap.monotonic_ns;
+    if (snap.valid) {
+        ++stats_.valid_samples;
+    } else {
+        ++stats_.unavailable_samples;
+    }
+
     history_.push(snap);
 
     if (logger_ != nullptr) {
