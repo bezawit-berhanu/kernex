@@ -102,6 +102,7 @@ public:
     [[nodiscard]] virtual CpuMetrics read_cpu_metrics() const = 0;
     [[nodiscard]] virtual DiskIoMetrics read_disk_io_metrics() const = 0;
     [[nodiscard]] virtual VmstatMetrics read_vmstat_metrics() const = 0;
+    [[nodiscard]] virtual LoadAvgMetrics read_loadavg_metrics() const = 0;
     [[nodiscard]] virtual std::vector<ProcessMemoryInfo> read_process_memory(
         std::size_t max_processes) const = 0;
 };
