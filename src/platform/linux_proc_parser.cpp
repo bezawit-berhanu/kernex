@@ -190,6 +190,24 @@ core::SystemMemoryMetrics parse_proc_meminfo(std::string_view content,
             if (parse_meminfo_kb_value(val_str, bytes)) {
                 m.buffers_bytes = core::MetricValue<std::uint64_t>::make_ok(bytes, src, monotonic_ns);
             }
+        } else if (key == "Dirty") {
+            if (parse_meminfo_kb_value(val_str, bytes)) {
+                m.dirty_bytes = core::MetricValue<std::uint64_t>::make_ok(bytes, src, monotonic_ns);
+            }
+        } else if (key == "Writeback") {
+            if (parse_meminfo_kb_value(val_str, bytes)) {
+                m.writeback_bytes =
+                    core::MetricValue<std::uint64_t>::make_ok(bytes, src, monotonic_ns);
+            }
+        } else if (key == "AnonPages") {
+            if (parse_meminfo_kb_value(val_str, bytes)) {
+                m.anon_pages_bytes =
+                    core::MetricValue<std::uint64_t>::make_ok(bytes, src, monotonic_ns);
+            }
+        } else if (key == "Shmem") {
+            if (parse_meminfo_kb_value(val_str, bytes)) {
+                m.shmem_bytes = core::MetricValue<std::uint64_t>::make_ok(bytes, src, monotonic_ns);
+            }
         } else if (key == "SwapTotal") {
             if (parse_meminfo_kb_value(val_str, bytes)) {
                 m.swap_total_bytes =
@@ -505,6 +523,58 @@ core::VmstatMetrics parse_proc_vmstat(std::string_view content,
         }
     }
     return v;
+}
+
+core::LoadAvgMetrics parse_proc_loadavg(std::string_view content,
+                                        std::uint64_t monotonic_ns,
+                                        std::string_view source) {
+    core::LoadAvgMetrics la;
+    const std::string src(source);
+    content = trim(content);
+    if (content.empty()) {
+        return la;
+    }
+
+    std::istringstream iss{std::string(content)};
+    std::string s1;
+    std::string s5;
+    std::string s15;
+    std::string threads;
+    if (!(iss >> s1 >> s5 >> s15)) {
+        la.load_1m =
+            core::MetricValue<double>::make_unavailable(core::StatusCode::parse_error, src);
+        return la;
+    }
+
+    double l1 = 0.0;
+    double l5 = 0.0;
+    double l15 = 0.0;
+    if (!parse_double(s1, l1) || !parse_double(s5, l5) || !parse_double(s15, l15) || l1 < 0.0 ||
+        l5 < 0.0 || l15 < 0.0) {
+        la.load_1m =
+            core::MetricValue<double>::make_unavailable(core::StatusCode::parse_error, src);
+        return la;
+    }
+
+    la.load_1m = core::MetricValue<double>::make_ok(l1, src, monotonic_ns);
+    la.load_5m = core::MetricValue<double>::make_ok(l5, src, monotonic_ns);
+    la.load_15m = core::MetricValue<double>::make_ok(l15, src, monotonic_ns);
+
+    if (iss >> threads) {
+        const std::size_t slash = threads.find('/');
+        if (slash != std::string::npos) {
+            std::uint64_t run_t = 0;
+            std::uint64_t tot_t = 0;
+            if (parse_u64(std::string_view(threads).substr(0, slash), run_t) &&
+                parse_u64(std::string_view(threads).substr(slash + 1), tot_t)) {
+                la.runnable_threads = core::MetricValue<std::uint32_t>::make_ok(
+                    static_cast<std::uint32_t>(run_t), src, monotonic_ns);
+                la.total_threads = core::MetricValue<std::uint32_t>::make_ok(
+                    static_cast<std::uint32_t>(tot_t), src, monotonic_ns);
+            }
+        }
+    }
+    return la;
 }
 
 core::ProcessMemoryInfo parse_proc_pid_status(std::int32_t pid,
