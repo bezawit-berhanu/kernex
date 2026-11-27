@@ -1,0 +1,87 @@
+#pragma once
+
+#include "kernex/core/result.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace kernex::core {
+
+struct SystemMemoryMetrics {
+    MetricValue<std::uint64_t> total_bytes;
+    MetricValue<std::uint64_t> available_bytes;
+    MetricValue<std::uint64_t> used_bytes;
+    MetricValue<std::uint64_t> free_bytes;
+    MetricValue<std::uint64_t> cached_bytes;
+    MetricValue<std::uint64_t> buffers_bytes;
+    MetricValue<std::uint64_t> swap_total_bytes;
+    MetricValue<std::uint64_t> swap_free_bytes;
+    MetricValue<double> utilization_percent;
+};
+
+struct PsiResourceMetrics {
+    StatusCode availability{StatusCode::unavailable};
+    std::string source;
+    MetricValue<double> some_avg10;
+    MetricValue<double> some_avg60;
+    MetricValue<double> some_avg300;
+    MetricValue<std::uint64_t> some_total_us;
+    MetricValue<double> full_avg10;
+    MetricValue<double> full_avg60;
+    MetricValue<double> full_avg300;
+    MetricValue<std::uint64_t> full_total_us;
+};
+
+struct CpuMetrics {
+    MetricValue<double> utilization_percent;
+    MetricValue<double> user_percent;
+    MetricValue<double> system_percent;
+    MetricValue<double> iowait_percent;
+    MetricValue<std::uint32_t> core_count;
+};
+
+struct DiskIoMetrics {
+    MetricValue<std::uint64_t> reads_completed;
+    MetricValue<std::uint64_t> writes_completed;
+    MetricValue<std::uint64_t> sectors_read;
+    MetricValue<std::uint64_t> sectors_written;
+    MetricValue<std::uint64_t> io_in_progress;
+    MetricValue<std::uint64_t> io_time_ms;
+};
+
+struct ProcessMemoryInfo {
+    std::int32_t pid{0};
+    std::string name;
+    MetricValue<std::uint64_t> rss_bytes;
+    MetricValue<std::uint64_t> vm_size_bytes;
+    MetricValue<std::uint64_t> swap_bytes;
+    StatusCode access_status{StatusCode::unavailable};
+};
+
+struct TelemetrySnapshot {
+    std::string wall_timestamp_iso8601;
+    std::uint64_t monotonic_ns{0};
+    std::uint64_t sampling_interval_ms{0};
+    std::string source;
+    bool valid{false};
+
+    SystemMemoryMetrics memory;
+    PsiResourceMetrics psi;
+    CpuMetrics cpu;
+    DiskIoMetrics disk_io;
+    std::vector<ProcessMemoryInfo> processes;
+};
+
+class IMemoryMetricsProvider {
+public:
+    virtual ~IMemoryMetricsProvider() = default;
+    [[nodiscard]] virtual SystemMemoryMetrics read_system_memory() const = 0;
+    [[nodiscard]] virtual PsiResourceMetrics read_psi_memory() const = 0;
+    [[nodiscard]] virtual CpuMetrics read_cpu_metrics() const = 0;
+    [[nodiscard]] virtual DiskIoMetrics read_disk_io_metrics() const = 0;
+    [[nodiscard]] virtual std::vector<ProcessMemoryInfo> read_process_memory(
+        std::size_t max_processes) const = 0;
+};
+
+}  // namespace kernex::core
