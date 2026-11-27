@@ -15,6 +15,10 @@ struct SystemMemoryMetrics {
     MetricValue<std::uint64_t> free_bytes;
     MetricValue<std::uint64_t> cached_bytes;
     MetricValue<std::uint64_t> buffers_bytes;
+    MetricValue<std::uint64_t> dirty_bytes;
+    MetricValue<std::uint64_t> writeback_bytes;
+    MetricValue<std::uint64_t> anon_pages_bytes;
+    MetricValue<std::uint64_t> shmem_bytes;
     MetricValue<std::uint64_t> swap_total_bytes;
     MetricValue<std::uint64_t> swap_free_bytes;
     MetricValue<double> utilization_percent;
@@ -57,6 +61,14 @@ struct VmstatMetrics {
     MetricValue<std::uint64_t> pgmajfault;
 };
 
+struct LoadAvgMetrics {
+    MetricValue<double> load_1m;
+    MetricValue<double> load_5m;
+    MetricValue<double> load_15m;
+    MetricValue<std::uint32_t> runnable_threads;
+    MetricValue<std::uint32_t> total_threads;
+};
+
 struct ProcessMemoryInfo {
     std::int32_t pid{0};
     std::string name;
@@ -78,6 +90,7 @@ struct TelemetrySnapshot {
     CpuMetrics cpu;
     DiskIoMetrics disk_io;
     VmstatMetrics vmstat;
+    LoadAvgMetrics loadavg;
     std::vector<ProcessMemoryInfo> processes;
 };
 
