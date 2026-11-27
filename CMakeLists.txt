@@ -91,7 +91,11 @@ add_executable(kernex src/cli/main.cpp)
 target_link_libraries(kernex PRIVATE kernex_cli_lib)
 kernex_set_warnings(kernex)
 
-add_executable(kernexd src/service/daemon.cpp)
+add_executable(kernexd
+  src/service/daemon.cpp
+  src/service/health.cpp
+)
+target_include_directories(kernexd PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(kernexd PRIVATE kernex_core kernex_platform kernex_monitor)
 kernex_set_warnings(kernexd)
 
