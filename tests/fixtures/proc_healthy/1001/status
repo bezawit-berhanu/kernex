@@ -1,0 +1,9 @@
+Name:	clangd
+Umask:	0022
+State:	S (sleeping)
+Tgid:	1001
+Pid:	1001
+VmSize:	  1024000 kB
+VmRSS:	   512000 kB
+VmSwap:	     2048 kB
+Threads:	8
