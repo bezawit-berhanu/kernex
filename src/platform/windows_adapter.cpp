@@ -108,6 +108,15 @@ core::DiskIoMetrics WindowsPlatformAdapter::read_disk_io_metrics() const {
     return disk;
 }
 
+core::VmstatMetrics WindowsPlatformAdapter::read_vmstat_metrics() const {
+    core::VmstatMetrics v;
+    v.pswpin = core::MetricValue<std::uint64_t>::make_unavailable(
+        core::StatusCode::unsupported, "windows-vmstat-unsupported");
+    v.pswpout = core::MetricValue<std::uint64_t>::make_unavailable(
+        core::StatusCode::unsupported, "windows-vmstat-unsupported");
+    return v;
+}
+
 std::vector<core::ProcessMemoryInfo> WindowsPlatformAdapter::read_process_memory(
     std::size_t /*max_processes*/) const {
     return {};
