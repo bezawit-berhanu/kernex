@@ -1,0 +1,5 @@
+nr_free_pages 32000
+pswpin 15400
+pswpout 28900
+pgfault 45000000
+pgmajfault 8420
