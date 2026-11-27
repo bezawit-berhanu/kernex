@@ -453,6 +453,60 @@ core::DiskIoMetrics parse_proc_diskstats(std::string_view content,
     return d;
 }
 
+core::VmstatMetrics parse_proc_vmstat(std::string_view content,
+                                      std::uint64_t monotonic_ns,
+                                      std::string_view source) {
+    core::VmstatMetrics v;
+    const std::string src(source);
+    if (content.empty()) {
+        return v;
+    }
+
+    std::size_t pos = 0;
+    while (pos < content.size()) {
+        const std::size_t nl = content.find('\n', pos);
+        const std::string_view line = trim(
+            (nl == std::string_view::npos) ? content.substr(pos) : content.substr(pos, nl - pos));
+        pos = (nl == std::string_view::npos) ? content.size() : nl + 1;
+        if (line.empty()) {
+            continue;
+        }
+
+        const std::size_t sp = line.find_first_of(" \t");
+        if (sp == std::string_view::npos) {
+            continue;
+        }
+        const std::string_view key = line.substr(0, sp);
+        const std::string_view val_str = trim(line.substr(sp + 1));
+
+        std::uint64_t val = 0;
+        if (key == "pswpin") {
+            if (parse_u64(val_str, val)) {
+                v.pswpin = core::MetricValue<std::uint64_t>::make_ok(val, src, monotonic_ns);
+            } else {
+                v.pswpin = core::MetricValue<std::uint64_t>::make_unavailable(
+                    core::StatusCode::parse_error, src);
+            }
+        } else if (key == "pswpout") {
+            if (parse_u64(val_str, val)) {
+                v.pswpout = core::MetricValue<std::uint64_t>::make_ok(val, src, monotonic_ns);
+            } else {
+                v.pswpout = core::MetricValue<std::uint64_t>::make_unavailable(
+                    core::StatusCode::parse_error, src);
+            }
+        } else if (key == "pgfault") {
+            if (parse_u64(val_str, val)) {
+                v.pgfault = core::MetricValue<std::uint64_t>::make_ok(val, src, monotonic_ns);
+            }
+        } else if (key == "pgmajfault") {
+            if (parse_u64(val_str, val)) {
+                v.pgmajfault = core::MetricValue<std::uint64_t>::make_ok(val, src, monotonic_ns);
+            }
+        }
+    }
+    return v;
+}
+
 core::ProcessMemoryInfo parse_proc_pid_status(std::int32_t pid,
                                               std::string_view content,
                                               std::uint64_t monotonic_ns) {
