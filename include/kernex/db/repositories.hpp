@@ -1,0 +1,56 @@
+#pragma once
+
+#include "kernex/core/clock.hpp"
+#include "kernex/core/config.hpp"
+#include "kernex/core/logging.hpp"
+#include "kernex/core/metrics.hpp"
+#include "kernex/core/result.hpp"
+#include "kernex/db/database.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace kernex::db {
+
+struct MetricHistoryRow {
+    std::string wall_timestamp;
+    std::uint64_t monotonic_ns{0};
+    std::uint64_t sampling_interval_ms{0};
+    std::string source;
+    std::optional<std::uint64_t> mem_total_bytes;
+    std::optional<std::uint64_t> mem_available_bytes;
+    std::optional<double> mem_utilization_pct;
+    std::optional<double> psi_some_avg10;
+    std::optional<double> psi_full_avg10;
+    std::optional<double> cpu_utilization_pct;
+    std::string pressure_state;
+    bool valid{false};
+};
+
+class MetadataRepository {
+public:
+    explicit MetadataRepository(Database& db, const core::IClock& clock)
+        : db_(db), clock_(clock) {}
+
+    [[nodiscard]] core::Result<void> save_config(const core::MonitoringConfig& cfg);
+    [[nodiscard]] core::Result<std::optional<core::MonitoringConfig>> load_config();
+
+    [[nodiscard]] core::Result<void> append_metric_sample(const MetricHistoryRow& row,
+                                                          std::size_t max_retained_rows);
+    [[nodiscard]] core::Result<std::vector<MetricHistoryRow>> recent_metric_samples(
+        std::size_t limit);
+
+    [[nodiscard]] core::Result<void> append_diagnostic_event(const core::LogRecord& record,
+                                                             std::size_t max_retained_rows = 1000);
+    [[nodiscard]] core::Result<std::vector<core::LogRecord>> recent_diagnostic_events(
+        std::size_t limit);
+
+private:
+    Database& db_;
+    const core::IClock& clock_;
+};
+
+}  // namespace kernex::db
