@@ -83,11 +83,18 @@ DiagnosisReport DiagnosisEngine::diagnose(
             break;
         case PressureState::high:
             report.summary = "Sustained high memory pressure observed.";
+            if (report.cpu_iowait_pct && *report.cpu_iowait_pct >= 15.0) {
+                report.summary += " Elevated CPU iowait correlates with backing I/O.";
+            }
             report.recommendation =
                 "Review candidate processes and local swap/compression headroom.";
             break;
         case PressureState::critical:
             report.summary = "Critical memory pressure observed.";
+            if (!window.empty() && window.back().vmstat.pgmajfault.valid() &&
+                window.back().vmstat.pgmajfault.value > 0) {
+                report.summary += " Major page faults observed in vmstat.";
+            }
             report.recommendation =
                 "Reduce active workload demand or verify local swap/reclaim availability.";
             break;
