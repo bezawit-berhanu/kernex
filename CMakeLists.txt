@@ -1,0 +1,128 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(kernex
+  VERSION 0.2.0
+  DESCRIPTION "KERNEX - Kernel-aware Networked Memory Extension System"
+  LANGUAGES C CXX
+)
+
+include(cmake/ProjectOptions.cmake)
+include(cmake/CompilerWarnings.cmake)
+include(cmake/Dependencies.cmake)
+
+execute_process(
+  COMMAND git rev-parse --short HEAD
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  OUTPUT_VARIABLE KERNEX_GIT_HASH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  ERROR_QUIET
+)
+if(NOT KERNEX_GIT_HASH)
+  set(KERNEX_GIT_HASH "unknown")
+endif()
+
+# Portable Core Library
+add_library(kernex_core STATIC
+  src/core/error.cpp
+  src/core/version.cpp
+  src/core/clock.cpp
+  src/core/capability.cpp
+  src/core/logging.cpp
+  src/core/config.cpp
+)
+target_include_directories(kernex_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_compile_definitions(kernex_core PRIVATE
+  KERNEX_VERSION_STRING="${PROJECT_VERSION}"
+  KERNEX_GIT_COMMIT="${KERNEX_GIT_HASH}"
+  KERNEX_BUILD_TYPE="$<CONFIG>"
+)
+kernex_set_warnings(kernex_core)
+
+# SQLite Metadata Persistence Library
+add_library(kernex_db STATIC
+  src/db/database.cpp
+  src/db/migrations.cpp
+  src/db/repositories.cpp
+)
+target_include_directories(kernex_db PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(kernex_db PUBLIC kernex_core kernex_sqlite3)
+kernex_set_warnings(kernex_db)
+
+# Platform Adapter Library
+add_library(kernex_platform STATIC
+  src/platform/linux_proc_parser.cpp
+  src/platform/linux_adapter.cpp
+  src/platform/windows_adapter.cpp
+  src/platform/adapter_factory.cpp
+)
+target_include_directories(kernex_platform PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(kernex_platform PUBLIC kernex_core)
+kernex_set_warnings(kernex_platform)
+
+# Monitoring & Diagnostics Library
+add_library(kernex_monitor STATIC
+  src/monitor/history.cpp
+  src/monitor/sampler.cpp
+  src/monitor/pressure_classifier.cpp
+  src/monitor/diagnosis.cpp
+  src/monitor/diagnostics_bundle.cpp
+)
+target_include_directories(kernex_monitor PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(kernex_monitor PUBLIC kernex_core kernex_platform)
+kernex_set_warnings(kernex_monitor)
+
+# CLI Library
+add_library(kernex_cli_lib STATIC
+  src/cli/formatter.cpp
+  src/cli/router.cpp
+  src/cli/commands/cmd_help_version.cpp
+  src/cli/commands/cmd_status.cpp
+  src/cli/commands/cmd_monitor.cpp
+  src/cli/commands/cmd_diagnose.cpp
+  src/cli/commands/cmd_logs.cpp
+  src/cli/commands/cmd_placeholders.cpp
+)
+target_include_directories(kernex_cli_lib PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(kernex_cli_lib PUBLIC kernex_core kernex_platform kernex_monitor)
+kernex_set_warnings(kernex_cli_lib)
+
+# Executables
+add_executable(kernex src/cli/main.cpp)
+target_link_libraries(kernex PRIVATE kernex_cli_lib)
+kernex_set_warnings(kernex)
+
+add_executable(kernexd src/service/daemon.cpp)
+target_link_libraries(kernexd PRIVATE kernex_core kernex_platform kernex_monitor)
+kernex_set_warnings(kernexd)
+
+# Tests
+if(KERNEX_BUILD_TESTS)
+  enable_testing()
+
+  function(kernex_add_unit_test test_name test_source)
+    add_executable(${test_name} ${test_source})
+    target_include_directories(${test_name} PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+    target_link_libraries(${test_name} PRIVATE
+      kernex_core kernex_db kernex_platform kernex_monitor kernex_cli_lib
+    )
+    kernex_set_warnings(${test_name})
+    add_test(NAME ${test_name} COMMAND ${test_name})
+  endfunction()
+
+  kernex_add_unit_test(test_result_and_error tests/unit/test_result_and_error.cpp)
+  kernex_add_unit_test(test_capability tests/unit/test_capability.cpp)
+  kernex_add_unit_test(test_clock tests/unit/test_clock.cpp)
+  kernex_add_unit_test(test_logging tests/unit/test_logging.cpp)
+  kernex_add_unit_test(test_config tests/unit/test_config.cpp)
+  kernex_add_unit_test(test_linux_meminfo_parser tests/unit/test_linux_meminfo_parser.cpp)
+  kernex_add_unit_test(test_linux_psi_parser tests/unit/test_linux_psi_parser.cpp)
+  kernex_add_unit_test(test_linux_proc_io_cpu_parser tests/unit/test_linux_proc_io_cpu_parser.cpp)
+  kernex_add_unit_test(test_history_ring_buffer tests/unit/test_history_ring_buffer.cpp)
+  kernex_add_unit_test(test_sampler tests/unit/test_sampler.cpp)
+  kernex_add_unit_test(test_pressure_classifier tests/unit/test_pressure_classifier.cpp)
+  kernex_add_unit_test(test_diagnosis tests/unit/test_diagnosis.cpp)
+  kernex_add_unit_test(test_diagnostics_bundle tests/unit/test_diagnostics_bundle.cpp)
+  kernex_add_unit_test(test_database tests/unit/test_database.cpp)
+  kernex_add_unit_test(test_cli_router tests/unit/test_cli_router.cpp)
+  kernex_add_unit_test(cli_smoke_test tests/smoke/cli_smoke_test.cpp)
+endif()
