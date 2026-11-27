@@ -80,4 +80,28 @@ KX_TEST(classifier_falls_back_to_utilization_when_psi_missing) {
     KX_ASSERT_EQ(res.rule_id, "KX-RULE-UTIL-ELEVATED");
 }
 
+KX_TEST(classifier_handles_empty_invalid_and_critical_boundaries) {
+    MonitoringConfig cfg;
+    cfg.sustained_window_samples = 2;
+    PressureClassifier clf(cfg);
+
+    const auto empty_res = clf.classify({}, 1'000'000'000ULL);
+    KX_ASSERT_EQ(empty_res.state, PressureState::unknown);
+    KX_ASSERT_EQ(empty_res.rule_id, "KX-RULE-EMPTY");
+
+    TelemetrySnapshot invalid_snap;
+    invalid_snap.valid = false;
+    const auto inv_res = clf.classify({invalid_snap}, 1'000'000'000ULL);
+    KX_ASSERT_EQ(inv_res.state, PressureState::unknown);
+    KX_ASSERT_EQ(inv_res.rule_id, "KX-RULE-INVALID");
+
+    std::vector<TelemetrySnapshot> crit_window = {
+        make_snap(1'000'000'000ULL, 96.0, true, 30.0, 16.0),
+        make_snap(3'000'000'000ULL, 97.0, true, 35.0, 20.0),
+    };
+    const auto crit_res = clf.classify(crit_window, 3'500'000'000ULL);
+    KX_ASSERT_EQ(crit_res.state, PressureState::critical);
+    KX_ASSERT_EQ(crit_res.rule_id, "KX-RULE-PSI-CRITICAL");
+}
+
 KX_TEST_MAIN()
