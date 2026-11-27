@@ -83,7 +83,7 @@ add_library(kernex_cli_lib STATIC
   src/cli/commands/cmd_placeholders.cpp
 )
 target_include_directories(kernex_cli_lib PUBLIC ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(kernex_cli_lib PUBLIC kernex_core kernex_platform kernex_monitor)
+target_link_libraries(kernex_cli_lib PUBLIC kernex_core kernex_db kernex_platform kernex_monitor)
 kernex_set_warnings(kernex_cli_lib)
 
 # Executables
