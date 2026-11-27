@@ -18,12 +18,13 @@ Usage:
 Implemented Commands (Sprints 1-2):
   help, --help, -h         Show this help message and command availability
   version, --version, -v   Show build metadata and SRS baseline version
-  status [--json]          Show host memory, PSI, local tiers, and diagnosis
+  status [--db PATH] [--json]
+                           Show host memory, PSI, local tiers, and diagnosis
   monitor [--samples N] [--interval MS] [--json]
                            Collect and display live monitoring samples
-  diagnose [--export PATH] [--json]
+  diagnose [--export PATH] [--db PATH] [--json]
                            Run health checks, diagnosis, and opt-in bundle export
-  logs [--limit N] [--json]
+  logs [--limit N] [--db PATH] [--json]
                            Show recent sanitized structured log records
 
 Planned Commands (Sprints 3-6):
