@@ -50,6 +50,13 @@ struct DiskIoMetrics {
     MetricValue<std::uint64_t> io_time_ms;
 };
 
+struct VmstatMetrics {
+    MetricValue<std::uint64_t> pswpin;
+    MetricValue<std::uint64_t> pswpout;
+    MetricValue<std::uint64_t> pgfault;
+    MetricValue<std::uint64_t> pgmajfault;
+};
+
 struct ProcessMemoryInfo {
     std::int32_t pid{0};
     std::string name;
@@ -70,6 +77,7 @@ struct TelemetrySnapshot {
     PsiResourceMetrics psi;
     CpuMetrics cpu;
     DiskIoMetrics disk_io;
+    VmstatMetrics vmstat;
     std::vector<ProcessMemoryInfo> processes;
 };
 
