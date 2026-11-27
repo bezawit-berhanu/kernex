@@ -61,4 +61,34 @@ KX_TEST(database_bounded_metric_history_and_log_sanitization) {
     KX_ASSERT_TRUE(events.value()[0].message.find("secret_abc") == std::string::npos);
 }
 
+KX_TEST(database_peer_placeholder_crud_and_validation) {
+    FakeClock clock;
+    Database db;
+    KX_ASSERT_TRUE(db.open(":memory:").has_value());
+    KX_ASSERT_TRUE(apply_migrations(db, clock).has_value());
+
+    MetadataRepository repo(db, clock);
+    PeerPlaceholder bad;
+    KX_ASSERT_FALSE(repo.upsert_peer_placeholder(bad).has_value());
+
+    PeerPlaceholder peer;
+    peer.peer_id = "lan-peer-01";
+    peer.endpoint = "192.168.1.50:9443";
+    peer.protocol_version = "0.1-draft";
+    peer.trust_status = "pending";
+    peer.quota_bytes = 2ULL << 30;
+    peer.enabled = false;
+    KX_ASSERT_TRUE(repo.upsert_peer_placeholder(peer).has_value());
+
+    const auto peers = repo.list_peers();
+    KX_ASSERT_TRUE(peers.has_value());
+    KX_ASSERT_EQ(peers.value().size(), 1U);
+    KX_ASSERT_EQ(peers.value()[0].peer_id, "lan-peer-01");
+
+    KX_ASSERT_TRUE(repo.remove_peer("lan-peer-01").has_value());
+    const auto after_remove = repo.list_peers();
+    KX_ASSERT_TRUE(after_remove.has_value());
+    KX_ASSERT_EQ(after_remove.value().size(), 0U);
+}
+
 KX_TEST_MAIN()
