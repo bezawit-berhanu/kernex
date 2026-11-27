@@ -11,6 +11,13 @@
 
 namespace kernex::monitor {
 
+struct SamplerStats {
+    std::uint64_t total_samples{0};
+    std::uint64_t valid_samples{0};
+    std::uint64_t unavailable_samples{0};
+    std::uint64_t last_sample_monotonic_ns{0};
+};
+
 class MonitorSampler {
 public:
     MonitorSampler(const platform::IPlatformAdapter& adapter,
@@ -22,6 +29,7 @@ public:
 
     [[nodiscard]] const MetricHistory& history() const noexcept { return history_; }
     [[nodiscard]] MetricHistory& history() noexcept { return history_; }
+    [[nodiscard]] const SamplerStats& stats() const noexcept { return stats_; }
 
 private:
     const platform::IPlatformAdapter& adapter_;
@@ -29,6 +37,7 @@ private:
     core::MonitoringConfig config_;
     core::Logger* logger_;
     MetricHistory history_;
+    SamplerStats stats_;
 };
 
 }  // namespace kernex::monitor
