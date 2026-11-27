@@ -1,0 +1,42 @@
+# Build directories
+build/
+out/
+cmake-build-*/
+.cache/
+
+# Compiled binaries and libraries
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+
+# Local database & runtime artifacts
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.log
+kernex-diag-*.json
+kernex-diag-*.tar.gz
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db
