@@ -117,6 +117,13 @@ core::VmstatMetrics WindowsPlatformAdapter::read_vmstat_metrics() const {
     return v;
 }
 
+core::LoadAvgMetrics WindowsPlatformAdapter::read_loadavg_metrics() const {
+    core::LoadAvgMetrics la;
+    la.load_1m = core::MetricValue<double>::make_unavailable(
+        core::StatusCode::unsupported, "windows-loadavg-unsupported");
+    return la;
+}
+
 std::vector<core::ProcessMemoryInfo> WindowsPlatformAdapter::read_process_memory(
     std::size_t /*max_processes*/) const {
     return {};
