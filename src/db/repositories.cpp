@@ -154,6 +154,107 @@ core::Result<std::optional<core::MonitoringConfig>> MetadataRepository::load_con
     return core::Result<std::optional<core::MonitoringConfig>>::ok(cfg);
 }
 
+core::Result<void> MetadataRepository::upsert_peer_placeholder(const PeerPlaceholder& peer) {
+    if (peer.peer_id.empty() || peer.endpoint.empty()) {
+        return core::Result<void>::err(core::StatusCode::invalid_argument,
+                                       "peer_id and endpoint must not be empty", "db");
+    }
+    return db_.in_transaction([&](sqlite3* handle) -> core::Result<void> {
+        const char* sql = R"SQL(
+INSERT INTO peers (
+    peer_id, endpoint, protocol_version, trust_status, quota_bytes,
+    last_health_check_at, enabled, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(peer_id) DO UPDATE SET
+    endpoint = excluded.endpoint,
+    protocol_version = excluded.protocol_version,
+    trust_status = excluded.trust_status,
+    quota_bytes = excluded.quota_bytes,
+    last_health_check_at = excluded.last_health_check_at,
+    enabled = excluded.enabled;
+)SQL";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        const std::string created =
+            peer.created_at.empty() ? clock_.wall_now_iso8601() : peer.created_at;
+        sqlite3_bind_text(stmt, 1, peer.peer_id.c_str(), static_cast<int>(peer.peer_id.size()),
+                          SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, peer.endpoint.c_str(), static_cast<int>(peer.endpoint.size()),
+                          SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 3, peer.protocol_version.c_str(),
+                          static_cast<int>(peer.protocol_version.size()), SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 4, peer.trust_status.c_str(),
+                          static_cast<int>(peer.trust_status.size()), SQLITE_TRANSIENT);
+        sqlite3_bind_int64(stmt, 5, static_cast<sqlite3_int64>(peer.quota_bytes));
+        sqlite3_bind_text(stmt, 6, peer.last_health_check_at.c_str(),
+                          static_cast<int>(peer.last_health_check_at.size()), SQLITE_TRANSIENT);
+        sqlite3_bind_int(stmt, 7, peer.enabled ? 1 : 0);
+        sqlite3_bind_text(stmt, 8, created.c_str(), static_cast<int>(created.size()),
+                          SQLITE_TRANSIENT);
+
+        const int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        return core::Result<void>::ok();
+    });
+}
+
+core::Result<std::vector<PeerPlaceholder>> MetadataRepository::list_peers() {
+    if (!db_.is_open()) {
+        return core::Result<std::vector<PeerPlaceholder>>::err(core::StatusCode::unavailable,
+                                                               "database is not open", "db");
+    }
+    const char* sql =
+        "SELECT peer_id, endpoint, protocol_version, trust_status, quota_bytes, "
+        "last_health_check_at, enabled, created_at FROM peers ORDER BY peer_id ASC;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_.raw_handle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return core::Result<std::vector<PeerPlaceholder>>::err(
+            core::StatusCode::io_error, sqlite3_errmsg(db_.raw_handle()), "db");
+    }
+    std::vector<PeerPlaceholder> out;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        PeerPlaceholder p;
+        p.peer_id = col_text(stmt, 0);
+        p.endpoint = col_text(stmt, 1);
+        p.protocol_version = col_text(stmt, 2);
+        p.trust_status = col_text(stmt, 3);
+        p.quota_bytes = static_cast<std::uint64_t>(sqlite3_column_int64(stmt, 4));
+        p.last_health_check_at = col_text(stmt, 5);
+        p.enabled = sqlite3_column_int(stmt, 6) != 0;
+        p.created_at = col_text(stmt, 7);
+        out.push_back(std::move(p));
+    }
+    sqlite3_finalize(stmt);
+    return core::Result<std::vector<PeerPlaceholder>>::ok(std::move(out));
+}
+
+core::Result<void> MetadataRepository::remove_peer(const std::string& peer_id) {
+    return db_.in_transaction([&](sqlite3* handle) -> core::Result<void> {
+        sqlite3_stmt* stmt = nullptr;
+        const char* sql = "DELETE FROM peers WHERE peer_id = ?;";
+        if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        sqlite3_bind_text(stmt, 1, peer_id.c_str(), static_cast<int>(peer_id.size()),
+                          SQLITE_TRANSIENT);
+        const int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        return core::Result<void>::ok();
+    });
+}
+
 core::Result<void> MetadataRepository::append_metric_sample(const MetricHistoryRow& row,
                                                             std::size_t max_retained_rows) {
     return db_.in_transaction([&](sqlite3* handle) -> core::Result<void> {
