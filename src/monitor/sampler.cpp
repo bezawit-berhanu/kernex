@@ -24,6 +24,7 @@ core::TelemetrySnapshot MonitorSampler::sample_once(std::size_t max_processes) {
     snap.cpu = adapter_.read_cpu_metrics();
     snap.disk_io = adapter_.read_disk_io_metrics();
     snap.vmstat = adapter_.read_vmstat_metrics();
+    snap.loadavg = adapter_.read_loadavg_metrics();
     snap.processes = adapter_.read_process_memory(max_processes);
 
     snap.valid = snap.memory.total_bytes.valid() && snap.memory.available_bytes.valid();

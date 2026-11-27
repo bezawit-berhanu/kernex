@@ -25,6 +25,7 @@ public:
     CpuMetrics read_cpu_metrics() const override { return {}; }
     DiskIoMetrics read_disk_io_metrics() const override { return {}; }
     VmstatMetrics read_vmstat_metrics() const override { return {}; }
+    LoadAvgMetrics read_loadavg_metrics() const override { return {}; }
     std::vector<ProcessMemoryInfo> read_process_memory(std::size_t) const override { return {}; }
     std::vector<MemoryTierInfo> discover_tiers() const override { return {}; }
 };
