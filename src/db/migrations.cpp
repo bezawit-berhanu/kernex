@@ -8,6 +8,10 @@ namespace kernex::db {
 
 namespace {
 
+inline sqlite3_destructor_type sqlite_transient() noexcept {
+    return reinterpret_cast<sqlite3_destructor_type>(-1);
+}
+
 constexpr std::string_view kSchemaV1Sql = R"SQL(
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
@@ -137,7 +141,8 @@ core::Result<void> apply_migrations(Database& db, const core::IClock& clock) {
                                            "db");
         }
         const std::string now = clock.wall_now_iso8601();
-        sqlite3_bind_text(stmt, 1, now.c_str(), static_cast<int>(now.size()), SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 1, now.c_str(), static_cast<int>(now.size()),
+                          sqlite_transient());
         const int step_rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
         if (step_rc != SQLITE_DONE) {
