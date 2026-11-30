@@ -74,8 +74,8 @@ inline int run_all_tests() {
 
 #define KX_ASSERT_EQ(a, b)                                                                      \
     do {                                                                                        \
-        const auto& _va = (a);                                                                  \
-        const auto& _vb = (b);                                                                  \
+        const auto _va = (a);                                                                   \
+        const auto _vb = (b);                                                                   \
         if (!(_va == _vb)) {                                                                    \
             std::ostringstream _oss;                                                            \
             _oss << __FILE__ << ":" << __LINE__ << " expected equality: " #a " == " #b;         \
