@@ -39,8 +39,11 @@ KX_TEST(cli_diagnose_exports_bundle_and_updates_db) {
     KX_ASSERT_TRUE(std::filesystem::exists(tmp_bundle));
     KX_ASSERT_TRUE(std::filesystem::exists(tmp_db));
 
-    std::ifstream ifs(tmp_bundle);
-    std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    std::string content;
+    {
+        std::ifstream ifs(tmp_bundle);
+        content.assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    }
     KX_ASSERT_TRUE(content.find("secret_should_redact") == std::string::npos);
     KX_ASSERT_TRUE(content.find("\"database\",\"status\":\"healthy\"") != std::string::npos);
 
