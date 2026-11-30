@@ -40,7 +40,7 @@ KX_TEST(database_bounded_metric_history_and_log_sanitization) {
     for (int i = 1; i <= 5; ++i) {
         MetricHistoryRow row;
         row.wall_timestamp = clock.wall_now_iso8601();
-        row.monotonic_ns = static_cast<std::uint64_t>(i) * 1'000'000'000ULL;
+        row.monotonic_ns = static_cast<std::uint64_t>(i) * std::uint64_t{1'000'000'000};
         row.sampling_interval_ms = 2000;
         row.source = "test";
         row.pressure_state = "normal";

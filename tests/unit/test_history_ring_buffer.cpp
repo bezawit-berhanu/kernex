@@ -8,7 +8,7 @@ KX_TEST(history_ring_buffer_bounds_memory_and_checks_staleness) {
     MetricHistory hist(3);
     for (int i = 1; i <= 5; ++i) {
         TelemetrySnapshot s;
-        s.monotonic_ns = static_cast<std::uint64_t>(i) * 1'000'000'000ULL;
+        s.monotonic_ns = static_cast<std::uint64_t>(i) * std::uint64_t{1'000'000'000};
         s.valid = true;
         hist.push(s);
     }
