@@ -8,6 +8,10 @@ namespace kernex::db {
 
 namespace {
 
+inline sqlite3_destructor_type sqlite_transient() noexcept {
+    return reinterpret_cast<sqlite3_destructor_type>(-1);
+}
+
 void bind_optional_u64(sqlite3_stmt* stmt, int idx, const std::optional<std::uint64_t>& val) {
     if (val.has_value()) {
         sqlite3_bind_int64(stmt, idx, static_cast<sqlite3_int64>(*val));
@@ -92,8 +96,8 @@ ON CONFLICT(id) DO UPDATE SET
         sqlite3_bind_double(stmt, 10, cfg.util_critical_pct);
         sqlite3_bind_int64(stmt, 11, static_cast<sqlite3_int64>(cfg.sustained_window_samples));
         sqlite3_bind_text(stmt, 12, cfg.policy_profile.c_str(),
-                          static_cast<int>(cfg.policy_profile.size()), SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 13, now.c_str(), static_cast<int>(now.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(cfg.policy_profile.size()), sqlite_transient());
+        sqlite3_bind_text(stmt, 13, now.c_str(), static_cast<int>(now.size()), sqlite_transient());
 
         const int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
@@ -181,19 +185,19 @@ ON CONFLICT(peer_id) DO UPDATE SET
         const std::string created =
             peer.created_at.empty() ? clock_.wall_now_iso8601() : peer.created_at;
         sqlite3_bind_text(stmt, 1, peer.peer_id.c_str(), static_cast<int>(peer.peer_id.size()),
-                          SQLITE_TRANSIENT);
+                          sqlite_transient());
         sqlite3_bind_text(stmt, 2, peer.endpoint.c_str(), static_cast<int>(peer.endpoint.size()),
-                          SQLITE_TRANSIENT);
+                          sqlite_transient());
         sqlite3_bind_text(stmt, 3, peer.protocol_version.c_str(),
-                          static_cast<int>(peer.protocol_version.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(peer.protocol_version.size()), sqlite_transient());
         sqlite3_bind_text(stmt, 4, peer.trust_status.c_str(),
-                          static_cast<int>(peer.trust_status.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(peer.trust_status.size()), sqlite_transient());
         sqlite3_bind_int64(stmt, 5, static_cast<sqlite3_int64>(peer.quota_bytes));
         sqlite3_bind_text(stmt, 6, peer.last_health_check_at.c_str(),
-                          static_cast<int>(peer.last_health_check_at.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(peer.last_health_check_at.size()), sqlite_transient());
         sqlite3_bind_int(stmt, 7, peer.enabled ? 1 : 0);
         sqlite3_bind_text(stmt, 8, created.c_str(), static_cast<int>(created.size()),
-                          SQLITE_TRANSIENT);
+                          sqlite_transient());
 
         const int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
@@ -244,7 +248,7 @@ core::Result<void> MetadataRepository::remove_peer(const std::string& peer_id) {
                                            "db");
         }
         sqlite3_bind_text(stmt, 1, peer_id.c_str(), static_cast<int>(peer_id.size()),
-                          SQLITE_TRANSIENT);
+                          sqlite_transient());
         const int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
         if (rc != SQLITE_DONE) {
@@ -271,11 +275,11 @@ INSERT INTO metric_history (
                                            "db");
         }
         sqlite3_bind_text(stmt, 1, row.wall_timestamp.c_str(),
-                          static_cast<int>(row.wall_timestamp.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(row.wall_timestamp.size()), sqlite_transient());
         sqlite3_bind_int64(stmt, 2, static_cast<sqlite3_int64>(row.monotonic_ns));
         sqlite3_bind_int64(stmt, 3, static_cast<sqlite3_int64>(row.sampling_interval_ms));
         sqlite3_bind_text(stmt, 4, row.source.c_str(), static_cast<int>(row.source.size()),
-                          SQLITE_TRANSIENT);
+                          sqlite_transient());
         bind_optional_u64(stmt, 5, row.mem_total_bytes);
         bind_optional_u64(stmt, 6, row.mem_available_bytes);
         bind_optional_double(stmt, 7, row.mem_utilization_pct);
@@ -283,7 +287,7 @@ INSERT INTO metric_history (
         bind_optional_double(stmt, 9, row.psi_full_avg10);
         bind_optional_double(stmt, 10, row.cpu_utilization_pct);
         sqlite3_bind_text(stmt, 11, row.pressure_state.c_str(),
-                          static_cast<int>(row.pressure_state.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(row.pressure_state.size()), sqlite_transient());
         sqlite3_bind_int(stmt, 12, row.valid ? 1 : 0);
 
         const int rc = sqlite3_step(stmt);
@@ -368,16 +372,16 @@ INSERT INTO diagnostic_events (
         const std::string safe_ctx = core::sanitize_log_text(record.sanitized_context);
 
         sqlite3_bind_text(stmt, 1, record.timestamp_iso8601.c_str(),
-                          static_cast<int>(record.timestamp_iso8601.size()), SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 2, sev.c_str(), static_cast<int>(sev.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(record.timestamp_iso8601.size()), sqlite_transient());
+        sqlite3_bind_text(stmt, 2, sev.c_str(), static_cast<int>(sev.size()), sqlite_transient());
         sqlite3_bind_text(stmt, 3, record.component.c_str(),
-                          static_cast<int>(record.component.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(record.component.size()), sqlite_transient());
         sqlite3_bind_text(stmt, 4, record.event_id.c_str(),
-                          static_cast<int>(record.event_id.size()), SQLITE_TRANSIENT);
+                          static_cast<int>(record.event_id.size()), sqlite_transient());
         sqlite3_bind_text(stmt, 5, safe_msg.c_str(), static_cast<int>(safe_msg.size()),
-                          SQLITE_TRANSIENT);
+                          sqlite_transient());
         sqlite3_bind_text(stmt, 6, safe_ctx.c_str(), static_cast<int>(safe_ctx.size()),
-                          SQLITE_TRANSIENT);
+                          sqlite_transient());
 
         const int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
