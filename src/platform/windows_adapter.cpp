@@ -146,6 +146,31 @@ std::vector<core::MemoryTierInfo> WindowsPlatformAdapter::discover_tiers() const
         ram.state = core::CapabilityState::unavailable;
     }
     tiers.push_back(std::move(ram));
+
+    core::MemoryTierInfo comp;
+    comp.kind = core::TierKind::local_compressed;
+    comp.name = "Local Compressed Memory";
+    comp.state = core::CapabilityState::unsupported;
+    comp.is_local = true;
+    comp.notes = "OS-managed on Windows";
+    tiers.push_back(std::move(comp));
+
+    core::MemoryTierInfo swap;
+    swap.kind = core::TierKind::local_swap;
+    swap.name = "Local Pagefile / Swap";
+    swap.state = core::CapabilityState::unsupported;
+    swap.is_local = true;
+    swap.notes = "Windows pagefile inspection planned for Sprint 7";
+    tiers.push_back(std::move(swap));
+
+    core::MemoryTierInfo remote;
+    remote.kind = core::TierKind::remote_memory;
+    remote.name = "Remote Memory (Disabled)";
+    remote.state = core::CapabilityState::disabled;
+    remote.is_local = false;
+    remote.notes = "Disabled on Windows per SRS";
+    tiers.push_back(std::move(remote));
+
     return tiers;
 }
 
