@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kernex/core/capability.hpp"
+#include "kernex/core/result.hpp"
 
 #include <cstdint>
 #include <string>
@@ -39,6 +40,32 @@ struct MemoryTierInfo {
     std::uint64_t available_bytes{0};
     bool is_local{true};
     std::string notes;
+};
+
+struct SwapDeviceInfo {
+    std::string device;
+    std::string type;
+    std::uint64_t size_bytes{0};
+    std::uint64_t used_bytes{0};
+    std::int32_t priority{0};
+};
+
+struct ZramDeviceInfo {
+    std::string name;
+    std::uint64_t disksize_bytes{0};
+    std::uint64_t orig_data_bytes{0};
+    std::uint64_t compr_data_bytes{0};
+    std::uint64_t mem_used_total_bytes{0};
+    std::string comp_algorithm;
+    double compression_ratio{0.0};
+};
+
+struct ZswapStatus {
+    StatusCode availability{StatusCode::unsupported};
+    bool enabled{false};
+    std::string compressor;
+    std::uint32_t max_pool_percent{0};
+    std::string zpool;
 };
 
 class ITierDiscovery {
