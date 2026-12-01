@@ -61,8 +61,12 @@ INSERT INTO configuration (
     id, schema_version, sampling_interval_ms, history_capacity, stale_threshold_ms,
     psi_elevated_some_avg10, psi_high_some_avg10, psi_critical_full_avg10,
     util_elevated_pct, util_high_pct, util_critical_pct,
-    sustained_window_samples, policy_profile, updated_at
-) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    sustained_window_samples, policy_profile,
+    max_local_memory_budget_mb, max_remote_memory_budget_mb,
+    retention_metric_rows, retention_event_rows,
+    enable_local_compression, enable_remote_memory, enable_diagnostics_export,
+    updated_at
+) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     schema_version = excluded.schema_version,
     sampling_interval_ms = excluded.sampling_interval_ms,
@@ -76,6 +80,13 @@ ON CONFLICT(id) DO UPDATE SET
     util_critical_pct = excluded.util_critical_pct,
     sustained_window_samples = excluded.sustained_window_samples,
     policy_profile = excluded.policy_profile,
+    max_local_memory_budget_mb = excluded.max_local_memory_budget_mb,
+    max_remote_memory_budget_mb = excluded.max_remote_memory_budget_mb,
+    retention_metric_rows = excluded.retention_metric_rows,
+    retention_event_rows = excluded.retention_event_rows,
+    enable_local_compression = excluded.enable_local_compression,
+    enable_remote_memory = excluded.enable_remote_memory,
+    enable_diagnostics_export = excluded.enable_diagnostics_export,
     updated_at = excluded.updated_at;
 )SQL";
         sqlite3_stmt* stmt = nullptr;
@@ -97,7 +108,14 @@ ON CONFLICT(id) DO UPDATE SET
         sqlite3_bind_int64(stmt, 11, static_cast<sqlite3_int64>(cfg.sustained_window_samples));
         sqlite3_bind_text(stmt, 12, cfg.policy_profile.c_str(),
                           static_cast<int>(cfg.policy_profile.size()), sqlite_transient());
-        sqlite3_bind_text(stmt, 13, now.c_str(), static_cast<int>(now.size()), sqlite_transient());
+        sqlite3_bind_int64(stmt, 13, static_cast<sqlite3_int64>(cfg.max_local_memory_budget_mb));
+        sqlite3_bind_int64(stmt, 14, static_cast<sqlite3_int64>(cfg.max_remote_memory_budget_mb));
+        sqlite3_bind_int64(stmt, 15, static_cast<sqlite3_int64>(cfg.retention_metric_rows));
+        sqlite3_bind_int64(stmt, 16, static_cast<sqlite3_int64>(cfg.retention_event_rows));
+        sqlite3_bind_int(stmt, 17, cfg.enable_local_compression ? 1 : 0);
+        sqlite3_bind_int(stmt, 18, cfg.enable_remote_memory ? 1 : 0);
+        sqlite3_bind_int(stmt, 19, cfg.enable_diagnostics_export ? 1 : 0);
+        sqlite3_bind_text(stmt, 20, now.c_str(), static_cast<int>(now.size()), sqlite_transient());
 
         const int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
@@ -119,7 +137,10 @@ core::Result<std::optional<core::MonitoringConfig>> MetadataRepository::load_con
         "SELECT schema_version, sampling_interval_ms, history_capacity, stale_threshold_ms, "
         "psi_elevated_some_avg10, psi_high_some_avg10, psi_critical_full_avg10, "
         "util_elevated_pct, util_high_pct, util_critical_pct, "
-        "sustained_window_samples, policy_profile "
+        "sustained_window_samples, policy_profile, "
+        "max_local_memory_budget_mb, max_remote_memory_budget_mb, "
+        "retention_metric_rows, retention_event_rows, "
+        "enable_local_compression, enable_remote_memory, enable_diagnostics_export "
         "FROM configuration WHERE id = 1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -152,6 +173,13 @@ core::Result<std::optional<core::MonitoringConfig>> MetadataRepository::load_con
     cfg.util_critical_pct = sqlite3_column_double(stmt, 9);
     cfg.sustained_window_samples = static_cast<std::size_t>(sqlite3_column_int64(stmt, 10));
     cfg.policy_profile = col_text(stmt, 11);
+    cfg.max_local_memory_budget_mb = static_cast<std::uint64_t>(sqlite3_column_int64(stmt, 12));
+    cfg.max_remote_memory_budget_mb = static_cast<std::uint64_t>(sqlite3_column_int64(stmt, 13));
+    cfg.retention_metric_rows = static_cast<std::size_t>(sqlite3_column_int64(stmt, 14));
+    cfg.retention_event_rows = static_cast<std::size_t>(sqlite3_column_int64(stmt, 15));
+    cfg.enable_local_compression = sqlite3_column_int(stmt, 16) != 0;
+    cfg.enable_remote_memory = sqlite3_column_int(stmt, 17) != 0;
+    cfg.enable_diagnostics_export = sqlite3_column_int(stmt, 18) != 0;
     cfg.db_path = db_.path();
     sqlite3_finalize(stmt);
 
@@ -448,6 +476,185 @@ core::Result<std::vector<core::LogRecord>> MetadataRepository::recent_diagnostic
     }
     sqlite3_finalize(stmt);
     return core::Result<std::vector<core::LogRecord>>::ok(std::move(rows));
+}
+
+core::Result<void> MetadataRepository::save_benchmark_record(const BenchmarkRecord& rec) {
+    if (rec.run_id.empty() || rec.workload_id.empty()) {
+        return core::Result<void>::err(core::StatusCode::invalid_argument,
+                                       "run_id and workload_id must not be empty", "db");
+    }
+    return db_.in_transaction([&](sqlite3* handle) -> core::Result<void> {
+        const char* sql = R"SQL(
+INSERT INTO benchmark_records (
+    run_id, workload_id, environment_json, config_json,
+    median_latency_us, throughput_mb_s, status, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(run_id) DO UPDATE SET
+    status = excluded.status,
+    median_latency_us = excluded.median_latency_us,
+    throughput_mb_s = excluded.throughput_mb_s;
+)SQL";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        const std::string created =
+            rec.created_at.empty() ? clock_.wall_now_iso8601() : rec.created_at;
+        sqlite3_bind_text(stmt, 1, rec.run_id.c_str(), static_cast<int>(rec.run_id.size()),
+                          sqlite_transient());
+        sqlite3_bind_text(stmt, 2, rec.workload_id.c_str(),
+                          static_cast<int>(rec.workload_id.size()), sqlite_transient());
+        sqlite3_bind_text(stmt, 3, rec.environment_json.c_str(),
+                          static_cast<int>(rec.environment_json.size()), sqlite_transient());
+        sqlite3_bind_text(stmt, 4, rec.config_json.c_str(),
+                          static_cast<int>(rec.config_json.size()), sqlite_transient());
+        bind_optional_double(stmt, 5, rec.median_latency_us);
+        bind_optional_double(stmt, 6, rec.throughput_mb_s);
+        sqlite3_bind_text(stmt, 7, rec.status.c_str(), static_cast<int>(rec.status.size()),
+                          sqlite_transient());
+        sqlite3_bind_text(stmt, 8, created.c_str(), static_cast<int>(created.size()),
+                          sqlite_transient());
+        const int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        return core::Result<void>::ok();
+    });
+}
+
+core::Result<std::vector<BenchmarkRecord>> MetadataRepository::list_benchmark_records(
+    std::size_t limit) {
+    if (!db_.is_open()) {
+        return core::Result<std::vector<BenchmarkRecord>>::err(core::StatusCode::unavailable,
+                                                               "database is not open", "db");
+    }
+    const char* sql =
+        "SELECT run_id, workload_id, environment_json, config_json, median_latency_us, "
+        "throughput_mb_s, status, created_at FROM benchmark_records ORDER BY created_at DESC LIMIT ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_.raw_handle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return core::Result<std::vector<BenchmarkRecord>>::err(
+            core::StatusCode::io_error, sqlite3_errmsg(db_.raw_handle()), "db");
+    }
+    sqlite3_bind_int64(stmt, 1, static_cast<sqlite3_int64>(limit));
+    std::vector<BenchmarkRecord> out;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        BenchmarkRecord b;
+        b.run_id = col_text(stmt, 0);
+        b.workload_id = col_text(stmt, 1);
+        b.environment_json = col_text(stmt, 2);
+        b.config_json = col_text(stmt, 3);
+        b.median_latency_us = col_optional_double(stmt, 4);
+        b.throughput_mb_s = col_optional_double(stmt, 5);
+        b.status = col_text(stmt, 6);
+        b.created_at = col_text(stmt, 7);
+        out.push_back(std::move(b));
+    }
+    sqlite3_finalize(stmt);
+    return core::Result<std::vector<BenchmarkRecord>>::ok(std::move(out));
+}
+
+core::Result<void> MetadataRepository::save_config_backup(const ConfigBackupRecord& backup) {
+    if (backup.backup_id.empty() || backup.config_json.empty()) {
+        return core::Result<void>::err(core::StatusCode::invalid_argument,
+                                       "backup_id and config_json must not be empty", "db");
+    }
+    return db_.in_transaction([&](sqlite3* handle) -> core::Result<void> {
+        const char* sql =
+            "INSERT INTO config_backups (backup_id, schema_version, config_json, reason, created_at) "
+            "VALUES (?, ?, ?, ?, ?);";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        const std::string created =
+            backup.created_at.empty() ? clock_.wall_now_iso8601() : backup.created_at;
+        sqlite3_bind_text(stmt, 1, backup.backup_id.c_str(),
+                          static_cast<int>(backup.backup_id.size()), sqlite_transient());
+        sqlite3_bind_int(stmt, 2, static_cast<int>(backup.schema_version));
+        sqlite3_bind_text(stmt, 3, backup.config_json.c_str(),
+                          static_cast<int>(backup.config_json.size()), sqlite_transient());
+        sqlite3_bind_text(stmt, 4, backup.reason.c_str(), static_cast<int>(backup.reason.size()),
+                          sqlite_transient());
+        sqlite3_bind_text(stmt, 5, created.c_str(), static_cast<int>(created.size()),
+                          sqlite_transient());
+        const int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) {
+            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                           "db");
+        }
+        return core::Result<void>::ok();
+    });
+}
+
+core::Result<std::vector<ConfigBackupRecord>> MetadataRepository::list_config_backups(
+    std::size_t limit) {
+    if (!db_.is_open()) {
+        return core::Result<std::vector<ConfigBackupRecord>>::err(core::StatusCode::unavailable,
+                                                                  "database is not open", "db");
+    }
+    const char* sql =
+        "SELECT backup_id, schema_version, config_json, reason, created_at "
+        "FROM config_backups ORDER BY rowid DESC LIMIT ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_.raw_handle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return core::Result<std::vector<ConfigBackupRecord>>::err(
+            core::StatusCode::io_error, sqlite3_errmsg(db_.raw_handle()), "db");
+    }
+    sqlite3_bind_int64(stmt, 1, static_cast<sqlite3_int64>(limit));
+    std::vector<ConfigBackupRecord> out;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        ConfigBackupRecord r;
+        r.backup_id = col_text(stmt, 0);
+        r.schema_version = static_cast<std::uint32_t>(sqlite3_column_int(stmt, 1));
+        r.config_json = col_text(stmt, 2);
+        r.reason = col_text(stmt, 3);
+        r.created_at = col_text(stmt, 4);
+        out.push_back(std::move(r));
+    }
+    sqlite3_finalize(stmt);
+    return core::Result<std::vector<ConfigBackupRecord>>::ok(std::move(out));
+}
+
+core::Result<std::optional<ConfigBackupRecord>> MetadataRepository::load_config_backup(
+    const std::string& backup_id) {
+    if (!db_.is_open()) {
+        return core::Result<std::optional<ConfigBackupRecord>>::err(
+            core::StatusCode::unavailable, "database is not open", "db");
+    }
+    const char* sql =
+        "SELECT backup_id, schema_version, config_json, reason, created_at "
+        "FROM config_backups WHERE backup_id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_.raw_handle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return core::Result<std::optional<ConfigBackupRecord>>::err(
+            core::StatusCode::io_error, sqlite3_errmsg(db_.raw_handle()), "db");
+    }
+    sqlite3_bind_text(stmt, 1, backup_id.c_str(), static_cast<int>(backup_id.size()),
+                      sqlite_transient());
+    const int rc = sqlite3_step(stmt);
+    if (rc == SQLITE_DONE) {
+        sqlite3_finalize(stmt);
+        return core::Result<std::optional<ConfigBackupRecord>>::ok(std::nullopt);
+    }
+    if (rc != SQLITE_ROW) {
+        sqlite3_finalize(stmt);
+        return core::Result<std::optional<ConfigBackupRecord>>::err(
+            core::StatusCode::io_error, sqlite3_errmsg(db_.raw_handle()), "db");
+    }
+    ConfigBackupRecord r;
+    r.backup_id = col_text(stmt, 0);
+    r.schema_version = static_cast<std::uint32_t>(sqlite3_column_int(stmt, 1));
+    r.config_json = col_text(stmt, 2);
+    r.reason = col_text(stmt, 3);
+    r.created_at = col_text(stmt, 4);
+    sqlite3_finalize(stmt);
+    return core::Result<std::optional<ConfigBackupRecord>>::ok(std::move(r));
 }
 
 }  // namespace kernex::db
