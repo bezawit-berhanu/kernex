@@ -2,11 +2,13 @@
 
 #include "kernex/core/metrics.hpp"
 #include "kernex/core/result.hpp"
+#include "kernex/core/tier.hpp"
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kernex::platform {
 
@@ -66,5 +68,21 @@ struct RawCpuTimes {
     std::int32_t pid,
     std::string_view content,
     std::uint64_t monotonic_ns = 0);
+
+[[nodiscard]] core::Result<std::vector<core::SwapDeviceInfo>> parse_proc_swaps(
+    std::string_view content,
+    std::string_view source = "/proc/swaps");
+
+[[nodiscard]] core::Result<core::ZramDeviceInfo> parse_zram_sysfs(
+    std::string_view name,
+    std::string_view disksize_str,
+    std::string_view comp_algo_str,
+    std::string_view mm_stat_str);
+
+[[nodiscard]] core::ZswapStatus parse_zswap_params(
+    std::string_view enabled_str,
+    std::string_view compressor_str,
+    std::string_view max_pool_pct_str,
+    std::string_view zpool_str);
 
 }  // namespace kernex::platform
