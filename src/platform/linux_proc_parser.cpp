@@ -632,4 +632,102 @@ core::ProcessMemoryInfo parse_proc_pid_status(std::int32_t pid,
     return info;
 }
 
+core::Result<std::vector<core::SwapDeviceInfo>> parse_proc_swaps(std::string_view content,
+                                                                 std::string_view source) {
+    if (content.empty()) {
+        return core::Result<std::vector<core::SwapDeviceInfo>>::err(
+            core::StatusCode::unavailable, "empty /proc/swaps content", std::string(source));
+    }
+
+    std::vector<core::SwapDeviceInfo> devices;
+    std::size_t pos = 0;
+    bool first_line = true;
+    while (pos < content.size()) {
+        const std::size_t nl = content.find('\n', pos);
+        const std::string_view line = trim(
+            (nl == std::string_view::npos) ? content.substr(pos) : content.substr(pos, nl - pos));
+        pos = (nl == std::string_view::npos) ? content.size() : nl + 1;
+        if (line.empty()) {
+            continue;
+        }
+        if (first_line) {
+            first_line = false;
+            if (line.rfind("Filename", 0) == 0) {
+                continue;
+            }
+        }
+
+        std::istringstream iss{std::string(line)};
+        core::SwapDeviceInfo dev;
+        std::uint64_t size_kb = 0;
+        std::uint64_t used_kb = 0;
+        if (!(iss >> dev.device >> dev.type >> size_kb >> used_kb >> dev.priority)) {
+            return core::Result<std::vector<core::SwapDeviceInfo>>::err(
+                core::StatusCode::parse_error, "malformed /proc/swaps line", std::string(source));
+        }
+        dev.size_bytes = size_kb * 1024ULL;
+        dev.used_bytes = used_kb * 1024ULL;
+        devices.push_back(std::move(dev));
+    }
+    return core::Result<std::vector<core::SwapDeviceInfo>>::ok(std::move(devices));
+}
+
+core::Result<core::ZramDeviceInfo> parse_zram_sysfs(std::string_view name,
+                                                    std::string_view disksize_str,
+                                                    std::string_view comp_algo_str,
+                                                    std::string_view mm_stat_str) {
+    core::ZramDeviceInfo info;
+    info.name = std::string(name);
+    if (!parse_u64(disksize_str, info.disksize_bytes)) {
+        return core::Result<core::ZramDeviceInfo>::err(core::StatusCode::parse_error,
+                                                      "invalid zram disksize", info.name);
+    }
+
+    // comp_algorithm format: "lzo [lz4] zstd" -> extract bracketed active algorithm if present
+    const std::string_view algo_trimmed = trim(comp_algo_str);
+    const std::size_t lb = algo_trimmed.find('[');
+    const std::size_t rb = algo_trimmed.find(']');
+    if (lb != std::string_view::npos && rb != std::string_view::npos && rb > lb + 1) {
+        info.comp_algorithm = std::string(algo_trimmed.substr(lb + 1, rb - lb - 1));
+    } else {
+        info.comp_algorithm = std::string(algo_trimmed);
+    }
+
+    if (!trim(mm_stat_str).empty()) {
+        std::istringstream iss{std::string(mm_stat_str)};
+        if (!(iss >> info.orig_data_bytes >> info.compr_data_bytes >> info.mem_used_total_bytes)) {
+            return core::Result<core::ZramDeviceInfo>::err(core::StatusCode::parse_error,
+                                                          "malformed zram mm_stat", info.name);
+        }
+        if (info.compr_data_bytes > 0) {
+            info.compression_ratio = static_cast<double>(info.orig_data_bytes) /
+                                     static_cast<double>(info.compr_data_bytes);
+        }
+    }
+    return core::Result<core::ZramDeviceInfo>::ok(std::move(info));
+}
+
+core::ZswapStatus parse_zswap_params(std::string_view enabled_str,
+                                     std::string_view compressor_str,
+                                     std::string_view max_pool_pct_str,
+                                     std::string_view zpool_str) {
+    core::ZswapStatus st;
+    const std::string_view en = trim(enabled_str);
+    if (en.empty()) {
+        st.availability = core::StatusCode::unsupported;
+        return st;
+    }
+
+    st.availability = core::StatusCode::ok;
+    st.enabled = (en == "Y" || en == "y" || en == "1");
+    st.compressor = std::string(trim(compressor_str));
+    st.zpool = std::string(trim(zpool_str));
+
+    std::uint64_t pct = 0;
+    if (parse_u64(max_pool_pct_str, pct) && pct <= 100) {
+        st.max_pool_percent = static_cast<std::uint32_t>(pct);
+    }
+    return st;
+}
+
 }  // namespace kernex::platform
