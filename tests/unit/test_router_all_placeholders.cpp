@@ -8,7 +8,7 @@ using namespace kernex::cli;
 
 KX_TEST(router_handles_all_planned_placeholders_consistently) {
     const std::vector<std::string> planned = {
-        "init", "install", "uninstall", "start", "stop", "restart", "config", "peer", "benchmark"};
+        "init", "install", "uninstall", "start", "stop", "restart", "peer", "benchmark"};
 
     for (const auto& cmd : planned) {
         std::ostringstream out;

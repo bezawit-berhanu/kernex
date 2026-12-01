@@ -47,9 +47,12 @@ ExitCode dispatch_command(const std::vector<std::string>& argv, CliContext& ctx)
     if (cmd == "tiers") {
         return handle_tiers(ctx);
     }
+    if (cmd == "config") {
+        return handle_config(ctx);
+    }
 
     static const std::set<std::string> kPlannedCommands = {
-        "init", "install", "uninstall", "start", "stop", "restart", "config", "peer", "benchmark"};
+        "init", "install", "uninstall", "start", "stop", "restart", "peer", "benchmark"};
     if (kPlannedCommands.contains(cmd)) {
         return handle_placeholder(ctx, cmd);
     }

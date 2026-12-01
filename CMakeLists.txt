@@ -29,6 +29,7 @@ add_library(kernex_core STATIC
   src/core/capability.cpp
   src/core/logging.cpp
   src/core/config.cpp
+  src/core/backup.cpp
 )
 target_include_directories(kernex_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_compile_definitions(kernex_core PRIVATE
@@ -81,6 +82,7 @@ add_library(kernex_cli_lib STATIC
   src/cli/commands/cmd_diagnose.cpp
   src/cli/commands/cmd_logs.cpp
   src/cli/commands/cmd_tiers.cpp
+  src/cli/commands/cmd_config.cpp
   src/cli/commands/cmd_placeholders.cpp
 )
 target_include_directories(kernex_cli_lib PUBLIC ${CMAKE_SOURCE_DIR}/include)
