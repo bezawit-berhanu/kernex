@@ -62,8 +62,8 @@ core::StatusCode map_read_status(ReadFileStatus st) {
 
 }  // namespace
 
-LinuxPlatformAdapter::LinuxPlatformAdapter(std::string proc_root)
-    : proc_root_(std::move(proc_root)) {}
+LinuxPlatformAdapter::LinuxPlatformAdapter(std::string proc_root, std::string sys_root)
+    : proc_root_(std::move(proc_root)), sys_root_(std::move(sys_root)) {}
 
 core::CapabilityReport LinuxPlatformAdapter::query_capabilities() const {
     core::CapabilityReport report;
@@ -132,6 +132,33 @@ core::CapabilityReport LinuxPlatformAdapter::query_capabilities() const {
         disk_res.status == ReadFileStatus::ok ? core::CapabilityState::supported
                                               : core::CapabilityState::unavailable,
         proc_root_ + "/diskstats",
+        "linux",
+    });
+
+    const auto swaps_res = read_text_file(proc_root_ + "/swaps");
+    report.capabilities.push_back(core::PlatformCapability{
+        "proc_swaps",
+        swaps_res.status == ReadFileStatus::ok ? core::CapabilityState::supported
+                                               : core::CapabilityState::unavailable,
+        proc_root_ + "/swaps",
+        "linux",
+    });
+
+    const auto zram_devs = read_zram_devices();
+    report.capabilities.push_back(core::PlatformCapability{
+        "zram",
+        zram_devs.empty() ? core::CapabilityState::unavailable : core::CapabilityState::supported,
+        sys_root_ + "/block/zram*",
+        "linux",
+    });
+
+    const auto zswap_st = read_zswap_status();
+    report.capabilities.push_back(core::PlatformCapability{
+        "zswap",
+        zswap_st.availability == core::StatusCode::ok
+            ? (zswap_st.enabled ? core::CapabilityState::supported : core::CapabilityState::disabled)
+            : core::CapabilityState::unsupported,
+        sys_root_ + "/module/zswap/parameters",
         "linux",
     });
 
@@ -304,6 +331,62 @@ std::vector<core::ProcessMemoryInfo> LinuxPlatformAdapter::read_process_memory(
     return procs;
 }
 
+core::Result<std::vector<core::SwapDeviceInfo>> LinuxPlatformAdapter::read_swap_devices() const {
+    const std::string path = proc_root_ + "/swaps";
+    const auto res = read_text_file(path);
+    if (res.status != ReadFileStatus::ok) {
+        return core::Result<std::vector<core::SwapDeviceInfo>>::err(
+            map_read_status(res.status), "unable to read /proc/swaps", path);
+    }
+    return parse_proc_swaps(res.content, path);
+}
+
+std::vector<core::ZramDeviceInfo> LinuxPlatformAdapter::read_zram_devices() const {
+    std::vector<core::ZramDeviceInfo> out;
+    const std::string block_dir = sys_root_ + "/block";
+    std::error_code ec;
+    if (!std::filesystem::exists(block_dir, ec)) {
+        return out;
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(block_dir, ec)) {
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("zram", 0) != 0) {
+            continue;
+        }
+        const auto ds = read_text_file(entry.path().string() + "/disksize");
+        if (ds.status != ReadFileStatus::ok) {
+            continue;
+        }
+        const auto algo = read_text_file(entry.path().string() + "/comp_algorithm");
+        const auto mm = read_text_file(entry.path().string() + "/mm_stat");
+        auto parsed = parse_zram_sysfs(name, ds.content, algo.content, mm.content);
+        if (parsed) {
+            out.push_back(std::move(parsed.value()));
+        }
+    }
+    std::sort(out.begin(), out.end(),
+              [](const core::ZramDeviceInfo& a, const core::ZramDeviceInfo& b) {
+                  return a.name < b.name;
+              });
+    return out;
+}
+
+core::ZswapStatus LinuxPlatformAdapter::read_zswap_status() const {
+    const std::string base = sys_root_ + "/module/zswap/parameters";
+    const auto en = read_text_file(base + "/enabled");
+    if (en.status != ReadFileStatus::ok) {
+        core::ZswapStatus st;
+        st.availability =
+            (en.status == ReadFileStatus::not_found) ? core::StatusCode::unsupported
+                                                     : map_read_status(en.status);
+        return st;
+    }
+    const auto comp = read_text_file(base + "/compressor");
+    const auto pool = read_text_file(base + "/max_pool_percent");
+    const auto zpool = read_text_file(base + "/zpool");
+    return parse_zswap_params(en.content, comp.content, pool.content, zpool.content);
+}
+
 std::vector<core::MemoryTierInfo> LinuxPlatformAdapter::discover_tiers() const {
     std::vector<core::MemoryTierInfo> tiers;
     const auto mem = read_system_memory();
@@ -323,11 +406,48 @@ std::vector<core::MemoryTierInfo> LinuxPlatformAdapter::discover_tiers() const {
     }
     tiers.push_back(std::move(ram));
 
+    const auto zram_devs = read_zram_devices();
+    const auto zswap_st = read_zswap_status();
+    core::MemoryTierInfo comp;
+    comp.kind = core::TierKind::local_compressed;
+    comp.name = "Local Compressed Memory (zram/zswap)";
+    comp.is_local = true;
+    if (!zram_devs.empty()) {
+        comp.state = core::CapabilityState::supported;
+        for (const auto& z : zram_devs) {
+            comp.capacity_bytes += z.disksize_bytes;
+            comp.used_bytes += z.compr_data_bytes;
+        }
+        comp.available_bytes =
+            (comp.capacity_bytes >= comp.used_bytes) ? (comp.capacity_bytes - comp.used_bytes) : 0;
+        comp.notes = "zram=" + std::to_string(zram_devs.size()) + " device(s)";
+    } else if (zswap_st.availability == core::StatusCode::ok && zswap_st.enabled) {
+        comp.state = core::CapabilityState::supported;
+        comp.notes = "zswap enabled (compressor=" + zswap_st.compressor + ")";
+    } else if (zswap_st.availability == core::StatusCode::ok && !zswap_st.enabled) {
+        comp.state = core::CapabilityState::disabled;
+        comp.notes = "zswap present but disabled";
+    } else {
+        comp.state = core::CapabilityState::unsupported;
+        comp.notes = "Neither zram nor zswap detected";
+    }
+    tiers.push_back(std::move(comp));
+
     core::MemoryTierInfo swap;
     swap.kind = core::TierKind::local_swap;
     swap.name = "Local Swap";
     swap.is_local = true;
-    if (mem.swap_total_bytes.valid() && mem.swap_total_bytes.value > 0) {
+    const auto swaps_res = read_swap_devices();
+    if (swaps_res && !swaps_res.value().empty()) {
+        swap.state = core::CapabilityState::supported;
+        for (const auto& s : swaps_res.value()) {
+            swap.capacity_bytes += s.size_bytes;
+            swap.used_bytes += s.used_bytes;
+        }
+        swap.available_bytes =
+            (swap.capacity_bytes >= swap.used_bytes) ? (swap.capacity_bytes - swap.used_bytes) : 0;
+        swap.notes = std::to_string(swaps_res.value().size()) + " swap device(s)";
+    } else if (mem.swap_total_bytes.valid() && mem.swap_total_bytes.value > 0) {
         swap.state = core::CapabilityState::supported;
         swap.capacity_bytes = mem.swap_total_bytes.value;
         swap.available_bytes = mem.swap_free_bytes.valid() ? mem.swap_free_bytes.value : 0;
@@ -336,9 +456,17 @@ std::vector<core::MemoryTierInfo> LinuxPlatformAdapter::discover_tiers() const {
                               : 0;
     } else {
         swap.state = core::CapabilityState::unavailable;
-        swap.notes = "No active swap or swap total unavailable";
+        swap.notes = "No active swap devices";
     }
     tiers.push_back(std::move(swap));
+
+    core::MemoryTierInfo remote;
+    remote.kind = core::TierKind::remote_memory;
+    remote.name = "Remote Memory (Experimental)";
+    remote.state = core::CapabilityState::disabled;
+    remote.is_local = false;
+    remote.notes = "Disabled by default; never counted as physical RAM";
+    tiers.push_back(std::move(remote));
 
     return tiers;
 }
