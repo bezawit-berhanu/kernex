@@ -9,5 +9,7 @@
 | CPU (`/proc/stat`) & Disk I/O (`/proc/diskstats`) | Supported | Planned (Sprint 7) | Implemented on Linux (Sprint 2) |
 | Per-process RSS (`/proc/<pid>/status`) | Supported (respects permissions) | Planned (Sprint 7) | Implemented on Linux (Sprint 2) |
 | `kernex status` / `monitor` / `diagnose` / `logs` | Supported | Supported | Implemented (Sprint 2) |
-| Local swap/zram/zswap & systemd lifecycle | Planned (Sprint 3) | Planned (Sprint 7) | Planned |
+| Versioned config v2 (`kernex config show/set/backups/rollback`) | Supported | Supported | Implemented (Sprint 3) |
+| Local swap/zram/zswap detection & `kernex tiers` | Supported (read-only) | Explicit `unsupported` | Implemented (Sprint 3) |
+| Systemd install/uninstall & service lifecycle | Supported (`systemd`) | Unsupported (explicit) | Implemented (Sprint 3) |
 | Remote-memory server & TLS data plane | Planned (Sprint 4–5) | Disabled by policy | Planned |
