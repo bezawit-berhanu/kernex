@@ -55,6 +55,7 @@ add_library(kernex_platform STATIC
   src/platform/linux_adapter.cpp
   src/platform/windows_adapter.cpp
   src/platform/adapter_factory.cpp
+  src/platform/systemd_service.cpp
 )
 target_include_directories(kernex_platform PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(kernex_platform PUBLIC kernex_core)
@@ -83,6 +84,7 @@ add_library(kernex_cli_lib STATIC
   src/cli/commands/cmd_logs.cpp
   src/cli/commands/cmd_tiers.cpp
   src/cli/commands/cmd_config.cpp
+  src/cli/commands/cmd_lifecycle.cpp
   src/cli/commands/cmd_placeholders.cpp
 )
 target_include_directories(kernex_cli_lib PUBLIC ${CMAKE_SOURCE_DIR}/include)

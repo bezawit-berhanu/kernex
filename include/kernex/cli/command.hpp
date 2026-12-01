@@ -33,6 +33,7 @@ struct CliContext {
 [[nodiscard]] ExitCode handle_logs(const CliContext& ctx);
 [[nodiscard]] ExitCode handle_tiers(const CliContext& ctx);
 [[nodiscard]] ExitCode handle_config(const CliContext& ctx);
+[[nodiscard]] ExitCode handle_lifecycle(const CliContext& ctx, const std::string& action);
 [[nodiscard]] ExitCode handle_placeholder(const CliContext& ctx, const std::string& command_name);
 
 }  // namespace kernex::cli

@@ -50,9 +50,12 @@ ExitCode dispatch_command(const std::vector<std::string>& argv, CliContext& ctx)
     if (cmd == "config") {
         return handle_config(ctx);
     }
+    if (cmd == "install" || cmd == "uninstall" || cmd == "start" || cmd == "stop" ||
+        cmd == "restart") {
+        return handle_lifecycle(ctx, cmd);
+    }
 
-    static const std::set<std::string> kPlannedCommands = {
-        "init", "install", "uninstall", "start", "stop", "restart", "peer", "benchmark"};
+    static const std::set<std::string> kPlannedCommands = {"init", "peer", "benchmark"};
     if (kPlannedCommands.contains(cmd)) {
         return handle_placeholder(ctx, cmd);
     }
