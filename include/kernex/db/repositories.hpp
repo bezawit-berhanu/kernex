@@ -41,6 +41,25 @@ struct PeerPlaceholder {
     std::string created_at;
 };
 
+struct BenchmarkRecord {
+    std::string run_id;
+    std::string workload_id;
+    std::string environment_json;
+    std::string config_json;
+    std::optional<double> median_latency_us;
+    std::optional<double> throughput_mb_s;
+    std::string status;
+    std::string created_at;
+};
+
+struct ConfigBackupRecord {
+    std::string backup_id;
+    std::uint32_t schema_version{2};
+    std::string config_json;
+    std::string reason;
+    std::string created_at;
+};
+
 class MetadataRepository {
 public:
     explicit MetadataRepository(Database& db, const core::IClock& clock)
@@ -62,6 +81,16 @@ public:
                                                              std::size_t max_retained_rows = 1000);
     [[nodiscard]] core::Result<std::vector<core::LogRecord>> recent_diagnostic_events(
         std::size_t limit);
+
+    [[nodiscard]] core::Result<void> save_benchmark_record(const BenchmarkRecord& rec);
+    [[nodiscard]] core::Result<std::vector<BenchmarkRecord>> list_benchmark_records(
+        std::size_t limit);
+
+    [[nodiscard]] core::Result<void> save_config_backup(const ConfigBackupRecord& backup);
+    [[nodiscard]] core::Result<std::vector<ConfigBackupRecord>> list_config_backups(
+        std::size_t limit);
+    [[nodiscard]] core::Result<std::optional<ConfigBackupRecord>> load_config_backup(
+        const std::string& backup_id);
 
 private:
     Database& db_;
