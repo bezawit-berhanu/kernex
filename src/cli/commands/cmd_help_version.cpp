@@ -15,7 +15,7 @@ ExitCode handle_help(const CliContext& ctx) {
 Usage:
   kernex <command> [options]
 
-Implemented Commands (Sprints 1-2):
+Implemented Commands (Sprints 1-3):
   help, --help, -h         Show this help message and command availability
   version, --version, -v   Show build metadata and SRS baseline version
   status [--db PATH] [--json]
@@ -26,12 +26,15 @@ Implemented Commands (Sprints 1-2):
                            Run health checks, diagnosis, and opt-in bundle export
   logs [--limit N] [--db PATH] [--json]
                            Show recent sanitized structured log records
+  tiers [--json]           Show local memory tier inventory (RAM, compressed, swap, remote)
+  config <show|set|backups|rollback> [options]
+                           Inspect, validate, back up, or roll back configuration
+  install / uninstall [--dry-run] [--yes]
+                           Install or remove systemd service unit safely
+  start / stop / restart   Manage the kernexd service lifecycle
 
-Planned Commands (Sprints 3-6):
-  init                     Initialize local configuration and metadata store (Sprint 3)
-  install / uninstall      Register or remove OS service lifecycle (Sprint 3)
-  start / stop / restart   Manage the local kernexd background service (Sprint 3)
-  config                   Inspect or update validated configuration (Sprint 3)
+Planned Commands (Sprints 4-6):
+  init                     Initialize local configuration and metadata store (Sprint 3+)
   peer                     Register, list, and drain remote peers (Sprint 4)
   benchmark                Run comparative memory-tier benchmarks (Sprint 6)
 
