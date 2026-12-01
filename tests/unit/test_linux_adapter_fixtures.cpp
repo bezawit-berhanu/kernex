@@ -40,9 +40,11 @@ KX_TEST(linux_adapter_reads_healthy_fixture_tree) {
     KX_ASSERT_EQ(procs[1].name, "postgres");
 
     const auto tiers = adapter.discover_tiers();
-    KX_ASSERT_EQ(tiers.size(), 2U);
+    KX_ASSERT_EQ(tiers.size(), 4U);
     KX_ASSERT_EQ(tiers[0].state, CapabilityState::supported);
-    KX_ASSERT_EQ(tiers[1].state, CapabilityState::supported);
+    KX_ASSERT_EQ(tiers[2].state, CapabilityState::supported);
+    KX_ASSERT_EQ(tiers[3].state, CapabilityState::disabled);
+    KX_ASSERT_FALSE(tiers[3].is_local);
 }
 
 KX_TEST(linux_adapter_reports_missing_psi_and_no_swap_truthfully) {
@@ -56,8 +58,8 @@ KX_TEST(linux_adapter_reports_missing_psi_and_no_swap_truthfully) {
     KX_ASSERT_EQ(psi.availability, StatusCode::unsupported);
 
     const auto tiers = adapter.discover_tiers();
-    KX_ASSERT_EQ(tiers.size(), 2U);
-    KX_ASSERT_EQ(tiers[1].state, CapabilityState::unavailable);
+    KX_ASSERT_EQ(tiers.size(), 4U);
+    KX_ASSERT_EQ(tiers[2].state, CapabilityState::unavailable);
 }
 
 KX_TEST_MAIN()
