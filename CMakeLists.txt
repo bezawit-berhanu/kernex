@@ -80,6 +80,7 @@ add_library(kernex_cli_lib STATIC
   src/cli/commands/cmd_monitor.cpp
   src/cli/commands/cmd_diagnose.cpp
   src/cli/commands/cmd_logs.cpp
+  src/cli/commands/cmd_tiers.cpp
   src/cli/commands/cmd_placeholders.cpp
 )
 target_include_directories(kernex_cli_lib PUBLIC ${CMAKE_SOURCE_DIR}/include)
