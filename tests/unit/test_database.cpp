@@ -15,7 +15,7 @@ KX_TEST(database_migrations_and_config_roundtrip) {
 
     const auto ver = current_schema_version(db);
     KX_ASSERT_TRUE(ver.has_value());
-    KX_ASSERT_EQ(ver.value(), 1U);
+    KX_ASSERT_EQ(ver.value(), 2U);
 
     MetadataRepository repo(db, clock);
     MonitoringConfig cfg;
