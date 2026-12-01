@@ -78,6 +78,36 @@ CREATE TABLE IF NOT EXISTS diagnostic_events (
 CREATE INDEX IF NOT EXISTS idx_diagnostic_events_ts ON diagnostic_events(wall_timestamp DESC);
 )SQL";
 
+constexpr std::string_view kSchemaV2Sql = R"SQL(
+ALTER TABLE configuration ADD COLUMN max_local_memory_budget_mb INTEGER NOT NULL DEFAULT 512;
+ALTER TABLE configuration ADD COLUMN max_remote_memory_budget_mb INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE configuration ADD COLUMN retention_metric_rows INTEGER NOT NULL DEFAULT 1000;
+ALTER TABLE configuration ADD COLUMN retention_event_rows INTEGER NOT NULL DEFAULT 1000;
+ALTER TABLE configuration ADD COLUMN enable_local_compression INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE configuration ADD COLUMN enable_remote_memory INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE configuration ADD COLUMN enable_diagnostics_export INTEGER NOT NULL DEFAULT 1;
+UPDATE configuration SET schema_version = 2 WHERE schema_version < 2;
+
+CREATE TABLE IF NOT EXISTS benchmark_records (
+    run_id TEXT PRIMARY KEY,
+    workload_id TEXT NOT NULL,
+    environment_json TEXT NOT NULL,
+    config_json TEXT NOT NULL,
+    median_latency_us REAL,
+    throughput_mb_s REAL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS config_backups (
+    backup_id TEXT PRIMARY KEY,
+    schema_version INTEGER NOT NULL,
+    config_json TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+)SQL";
+
 }  // namespace
 
 core::Result<std::uint32_t> current_schema_version(Database& db) {
@@ -117,40 +147,79 @@ core::Result<void> apply_migrations(Database& db, const core::IClock& clock) {
         return core::Result<void>::err(ver_res.error().code, ver_res.error().message, "db");
     }
 
-    if (ver_res.value() >= 1U) {
-        return core::Result<void>::ok();
+    if (ver_res.value() < 1U) {
+        auto v1_res = db.in_transaction([&](sqlite3* handle) -> core::Result<void> {
+            char* err_msg = nullptr;
+            const std::string sql(kSchemaV1Sql);
+            if (sqlite3_exec(handle, sql.c_str(), nullptr, nullptr, &err_msg) != SQLITE_OK) {
+                std::string msg = err_msg ? err_msg : "migration v1 failed";
+                if (err_msg) {
+                    sqlite3_free(err_msg);
+                }
+                return core::Result<void>::err(core::StatusCode::io_error, std::move(msg), "db");
+            }
+
+            sqlite3_stmt* stmt = nullptr;
+            const char* insert_sql =
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (1, "
+                "'0001_initial_schema', ?);";
+            if (sqlite3_prepare_v2(handle, insert_sql, -1, &stmt, nullptr) != SQLITE_OK) {
+                return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                               "db");
+            }
+            const std::string now = clock.wall_now_iso8601();
+            sqlite3_bind_text(stmt, 1, now.c_str(), static_cast<int>(now.size()),
+                              sqlite_transient());
+            const int step_rc = sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+            if (step_rc != SQLITE_DONE) {
+                return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                               "db");
+            }
+            return core::Result<void>::ok();
+        });
+        if (!v1_res) {
+            return v1_res;
+        }
     }
 
-    return db.in_transaction([&](sqlite3* handle) -> core::Result<void> {
-        char* err_msg = nullptr;
-        const std::string sql(kSchemaV1Sql);
-        if (sqlite3_exec(handle, sql.c_str(), nullptr, nullptr, &err_msg) != SQLITE_OK) {
-            std::string msg = err_msg ? err_msg : "migration v1 failed";
-            if (err_msg) {
-                sqlite3_free(err_msg);
+    if (ver_res.value() < 2U) {
+        auto v2_res = db.in_transaction([&](sqlite3* handle) -> core::Result<void> {
+            char* err_msg = nullptr;
+            const std::string sql(kSchemaV2Sql);
+            if (sqlite3_exec(handle, sql.c_str(), nullptr, nullptr, &err_msg) != SQLITE_OK) {
+                std::string msg = err_msg ? err_msg : "migration v2 failed";
+                if (err_msg) {
+                    sqlite3_free(err_msg);
+                }
+                return core::Result<void>::err(core::StatusCode::io_error, std::move(msg), "db");
             }
-            return core::Result<void>::err(core::StatusCode::io_error, std::move(msg), "db");
-        }
 
-        sqlite3_stmt* stmt = nullptr;
-        const char* insert_sql =
-            "INSERT INTO schema_migrations (version, name, applied_at) VALUES (1, "
-            "'0001_initial_schema', ?);";
-        if (sqlite3_prepare_v2(handle, insert_sql, -1, &stmt, nullptr) != SQLITE_OK) {
-            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
-                                           "db");
+            sqlite3_stmt* stmt = nullptr;
+            const char* insert_sql =
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (2, "
+                "'0002_sprint3_config_benchmarks_backups', ?);";
+            if (sqlite3_prepare_v2(handle, insert_sql, -1, &stmt, nullptr) != SQLITE_OK) {
+                return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                               "db");
+            }
+            const std::string now = clock.wall_now_iso8601();
+            sqlite3_bind_text(stmt, 1, now.c_str(), static_cast<int>(now.size()),
+                              sqlite_transient());
+            const int step_rc = sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+            if (step_rc != SQLITE_DONE) {
+                return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
+                                               "db");
+            }
+            return core::Result<void>::ok();
+        });
+        if (!v2_res) {
+            return v2_res;
         }
-        const std::string now = clock.wall_now_iso8601();
-        sqlite3_bind_text(stmt, 1, now.c_str(), static_cast<int>(now.size()),
-                          sqlite_transient());
-        const int step_rc = sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-        if (step_rc != SQLITE_DONE) {
-            return core::Result<void>::err(core::StatusCode::io_error, sqlite3_errmsg(handle),
-                                           "db");
-        }
-        return core::Result<void>::ok();
-    });
+    }
+
+    return core::Result<void>::ok();
 }
 
 }  // namespace kernex::db
