@@ -48,6 +48,12 @@ int main(int argc, char* argv[]) {
     logger.add_sink(sink);
 
     const kernex::core::MonitoringConfig config;
+    const auto cfg_valid = config.validate();
+    if (!cfg_valid) {
+        std::cerr << "Unsafe startup configuration: " << cfg_valid.error().format() << '\n';
+        return 2;
+    }
+
     const auto adapter = kernex::platform::create_host_platform_adapter();
     kernex::monitor::MonitorSampler sampler(*adapter, clock, config, &logger);
     kernex::monitor::DiagnosisEngine engine(config);
