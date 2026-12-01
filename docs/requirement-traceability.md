@@ -16,4 +16,10 @@
 | KX-12 | FR-007, Section 3.1.1 | `cmd_status.cpp`, `cmd_monitor.cpp`, `formatter.cpp` | `cli_smoke_test` |
 | KX-13 | FR-017 to FR-021 | `PressureClassifier`, `DiagnosisEngine` | `test_pressure_classifier`, `test_diagnosis` |
 | KX-14 | FR-022, NFR-MNT-005, NFR-SEC-004 | `Logger`, `RingBufferLogSink`, `DiagnosticBundle`, `cmd_diagnose.cpp`, `cmd_logs.cpp` | `test_logging`, `test_diagnostics_bundle` |
-| KX-16 (DB) | Section 3.7 | `Database`, `migrations.cpp`, `MetadataRepository`, `scripts/init-db.py` | `test_database` |
+| KX-16 (DB) | Section 3.7 | `Database`, `migrations.cpp` (v1 & v2), `MetadataRepository`, `scripts/init-db.py` | `test_database`, `test_db_v2_migration` |
+| KX-15 | Section 3.7, NFR-REL-004 | `MonitoringConfig` v2, `cmd_config.cpp` | `test_config_set_get` |
+| KX-17 | FR-030, FR-031, FR-033 | `parse_proc_swaps`, `parse_zram_sysfs`, `parse_zswap_params` | `test_linux_swaps_zram_zswap` |
+| KX-18 | FR-032, FR-033 | `discover_tiers()`, `cmd_tiers.cpp` | `test_cli_tiers` |
+| KX-19 | FR-031, FR-034 | `backup.hpp`, `cmd_config.cpp` (`backups`, `rollback`) | `test_config_backup_and_cli` |
+| KX-20 | FR-001, FR-003, FR-005, FR-006 | `SystemdServiceManager`, `cmd_lifecycle.cpp` | `test_systemd_lifecycle` |
+| KX-21 | FR-002, NFR-SEC-002 | `preflight_install()`, partial rollback, `daemon.cpp` guard | `test_systemd_lifecycle` |
